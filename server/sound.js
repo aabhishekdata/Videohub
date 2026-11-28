@@ -15,7 +15,13 @@ import { readJson, writeJson } from './util.js';
 import { readTweaksStrict } from './tweaks.js';
 
 const vh = (p) => path.join(p.path, '.videohub');
+// .videohub/project.json "sound": {"preview": "film"}: review with the video's own sound; the channel mix plays only
+// while the user mutes, solos, changes a level or pins "Channels" (a monitor whose stems may not match the render)
 export function soundInfo(p) {
+  const meta = readJson(path.join(vh(p), 'project.json'), {}) || {};
+  return { ...soundInfoOf(p, meta), preview: meta.sound?.preview === 'film' ? 'film' : 'auto' };
+}
+function soundInfoOf(p, meta) {
   if (p.studio) {
     // stale: the engine's last mix was built with other levels / clips than tweaks.json has now (its .vh key, make.mjs)
     const target = path.join(p.outDir, 'audio.wav');
@@ -23,7 +29,7 @@ export function soundInfo(p) {
     try { const tw = readTweaksStrict(path.join(p.path, 'tweaks.json')); stale = fs.existsSync(target) && (fs.existsSync(target + '.vh') ? fs.readFileSync(target + '.vh', 'utf8') : '[]') !== mixKey(tw.sound || [], clipsOf(tw)); } catch { }
     return { mode: 'studio', channels: ['music', 'sfx', 'vo', 'all'], target, stale };
   }
-  const target = audioOf(p, readJson(path.join(vh(p), 'project.json'), {}));
+  const target = audioOf(p, meta);
   if (!target || !/\.wav$/i.test(target)) return { mode: 'none', channels: [], reason: target ? 'the film audio is not a WAV file' : 'the film has no audio file' };
   // stems next to the mix: spotlight music/sfx.wav, paper-hands st_bed/st_sfx.wav
   const dir = path.dirname(target), pick = (...n) => n.map((x) => path.join(dir, x)).find((f) => fs.existsSync(f)) || path.join(dir, n[0]);

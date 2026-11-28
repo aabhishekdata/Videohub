@@ -51,6 +51,9 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
   const engineOk = () => layers.some((l) => l.audio);
   // the stems add up to the film's sound (the engine can stand in for the built mix)
   const faithful = () => ['stems', 'studio'].includes(mode()) && STEM.every((id) => layer(id)?.audio);
+  // project.json sound.preview = 'film': the video's own sound unless the user is listening to channels right now
+  const filmFirst = () => info?.preview === 'film';
+  let loadedOnce = false;
   function scopeKey() {
     if (scope === 'all') return { shot: '*', t0: 0, t1: +(dur() || 1e6).toFixed(3) };
     const r = range(); return r ? { shot: `range ${r[0].toFixed(2)}–${r[1].toFixed(2)}`, t0: +r[0].toFixed(3), t1: +r[1].toFixed(3) } : null;
@@ -137,7 +140,13 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
   }
   function want() {
     if (!engineOk() || ab === 'built') return false;
-    return ab === 'ch' || msOn() || listenOn() || (faithful() && unbuilt());
+    return ab === 'ch' || msOn() || listenOn() || (!filmFirst() && faithful() && unbuilt());
+  }
+  function filmSound() {
+    ms.mute.clear(); ms.solo.clear(); saveMS();
+    for (const k of Object.keys(listen)) delete listen[k];
+    busFactor = 1; if (busG) busG.gain.value = 1; ab = null;
+    paintRows(); update();
   }
   function update() {
     const w = want();
@@ -355,6 +364,7 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
       h('button', { class: 'seg' + ((k === 'ch') === active ? ' on' : '') + (ab === k ? ' pin' : ''), title: tip + (ab === k ? ' · pinned; click again: automatic' : ' · click to pin'), onclick: () => { ab = ab === k ? null : k; update(); } }, t + (ab === k ? ' 📌' : ''))) : []));
     const pill = active && !live ? 'Playing current channels (instead of this video’s own audio)' : ms.solo.size ? 'Solo on: listening only; does not affect the render' : '';
     pillEl.hidden = !pill; pillEl.textContent = pill;
+    if (pill && active) pillEl.append(' ', h('button', { class: 'ghost', title: 'Play the video’s own sound again (clears mute, solo, listening levels and the Channels pin)', onclick: () => filmSound() }, 'Back to film sound'));
     const any = layers.some((l) => KEY[l.id]) || canBuild;
     actsEl.replaceChildren(...[
       any ? h('select', { title: 'Apply levels to', onchange: (e) => { scope = e.target.value; update(); } },
@@ -382,6 +392,9 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
       layers = (L && L.layers) || []; cues = L && L.cues && L.cues.length ? L.cues : null; info = soundInfo || info;
       server = Array.isArray(storedSound) ? storedSound : []; bump();
       builtList = list(); builtKey = JSON.stringify(builtList);
+      // film-first: a reopened review starts on the video's own sound, not on a mute/solo left from before
+      if (filmFirst() && !loadedOnce && msOn()) { ms.mute.clear(); ms.solo.clear(); saveMS(); }
+      loadedOnce = true;
       for (const id of [...ms.mute, ...ms.solo]) if (!canListen(id)) { ms.mute.delete(id); ms.solo.delete(id); }
       paintRows(); update();
     },
@@ -392,6 +405,7 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
     },
     setLevel, toggleMute: (id) => toggle(ms.mute, id), toggleSolo: (id) => toggle(ms.solo, id), begin, end, resetLevel,
     clearMS() { ms.mute.clear(); ms.solo.clear(); saveMS(); update(); },
+    filmSound,
     audible: (id) => msGain(id) > 0 && levelOf(id) > 0.004,
     canListen, controls, active: () => active,
     // the clips changed (loaded = first load: that is what the built mix has)
