@@ -180,7 +180,7 @@ route('PUT', '/api/project/:id/tweaks', async (req, url, { id }) => {
   tweaksApi.writeTweaks(f, out);
   return { ok: true, shots: Object.keys(b.shots).length, cuts: out.cuts.length, items2d: (out.items2d || []).length };
 });
-// each editor sends only its own keys: { shots, cuts, items2d, actors2d, audio, sound, soundOps } (any of them);
+// each editor sends only its own keys: { shots, cuts, items2d, actors2d, audio, sound, soundOps, pace } (any of them);
 // read-modify-write runs synchronously after the body is read, so concurrent PATCHes never interleave
 route('PATCH', '/api/project/:id/tweaks', async (req, url, { id }) => {
   const p = project(id); if (!p) throw Object.assign(new Error('Project not found'), { code: 404 });
@@ -188,12 +188,12 @@ route('PATCH', '/api/project/:id/tweaks', async (req, url, { id }) => {
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw Object.assign(new Error('missing body'), { code: 400 });
   if ('shots' in b && (!b.shots || typeof b.shots !== 'object' || Array.isArray(b.shots))) throw Object.assign(new Error('shots must be an object'), { code: 400 });
   if ('soundOps' in b && (!b.soundOps || typeof b.soundOps !== 'object')) throw Object.assign(new Error('soundOps must be an object'), { code: 400 });
-  const keys = ['shots', 'cuts', 'items2d', 'actors2d', 'audio', 'sound', 'soundOps'].filter((k) => k in b);
+  const keys = ['shots', 'cuts', 'items2d', 'actors2d', 'audio', 'sound', 'soundOps', 'pace'].filter((k) => k in b);
   const f = path.join(p.path, 'tweaks.json');
   const body = Object.fromEntries(keys.map((k) => [k, b[k]]));
   const out = tweaksApi.mergeTweaks(tweaksApi.readTweaksStrict(f), body, TWEAK_CLEANERS);
   tweaksApi.writeTweaks(f, out);
-  return { ok: true, keys, sound: out.sound || [], ...(out.audio ? { audio: out.audio } : {}) };
+  return { ok: true, keys, sound: out.sound || [], ...(out.audio ? { audio: out.audio } : {}), ...(out.pace ? { pace: out.pace } : {}) };
 });
 route('POST', '/api/project/:id/live-thumb', async (req, url, { id }) => {
   const p = project(id); if (!p) throw Object.assign(new Error('Project not found'), { code: 404 });

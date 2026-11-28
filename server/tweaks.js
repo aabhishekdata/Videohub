@@ -1,4 +1,4 @@
-// One writer for a film's tweaks.json (scene editor, 2D layers, sound levels, added sounds). Pure helpers: the
+// One writer for a film's tweaks.json (scene editor, 2D layers, sound levels, added sounds, the Pace tab's choice). Pure helpers: the
 // cleaners, the field-level sound merge, the key-by-key merge PATCH uses, a strict reader and an atomic write.
 // The page-side tweaks API (window.VH_EDIT) drops a file without `shots`, so every write keeps `v: 1, shots`.
 import fs from 'node:fs';
@@ -47,6 +47,42 @@ export function applySoundOps(list, ops) {
   return L.sort((a, b) => a.t0 - b.t0);
 }
 
+// the Pace tab's choice (ui/review/pace.js): rates are decisions.json `rate` shapes ({ default, chapters, ranges })
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const RID = /^l\d+(s\d+)?$/;
+const inR = (v, lo, hi) => fin(v) && +v >= lo && +v <= hi;
+export function cleanRate(r) {
+  if (fin(r) && typeof r !== 'object') return inR(r, 0.5, 2.5) ? { default: r3(+r) } : null;
+  if (!r || typeof r !== 'object' || Array.isArray(r) || !inR(r.default, 0.5, 2.5)) return null;
+  const out = { default: r3(+r.default) };
+  if (r.chapters && typeof r.chapters === 'object' && !Array.isArray(r.chapters)) {
+    const ch = {}; for (const [k, v] of Object.entries(r.chapters).slice(0, 200)) if (/^\d+$/.test(k) && inR(v, 0.5, 2.5)) ch[k] = r3(+v);
+    out.chapters = ch;
+  }
+  if (Array.isArray(r.ranges)) {
+    const rg = r.ranges.filter((x) => x && typeof x.from === 'string' && typeof x.to === 'string' && x.from.length <= 40 && x.to.length <= 40 && RID.test(x.from) && RID.test(x.to) && inR(x.rate, 0.5, 2.5)).slice(0, 200).map((x) => ({ from: x.from, to: x.to, rate: r3(+x.rate) }));
+    if (rg.length) out.ranges = rg;
+  }
+  return out;
+}
+const bad = (msg) => Object.assign(new Error(msg), { code: 400 });
+export function cleanPace(p) {
+  if (p == null) return null;
+  if (typeof p !== 'object' || Array.isArray(p)) throw bad('pace must be an object');
+  if (typeof p.multiplier !== 'number' || !Number.isFinite(p.multiplier)) throw bad('pace: multiplier must be a number');
+  const baseline = cleanRate(p.baseline); if (!baseline) throw bad('pace: baseline must be a rate');
+  const clamp = (v) => r3(Math.max(0.5, Math.min(2, +v)));
+  const out = { v: 1, multiplier: clamp(p.multiplier), mode: p.mode === 'chapters' ? 'chapters' : 'film', chapters: {}, baseline };
+  if (p.chapters && typeof p.chapters === 'object' && !Array.isArray(p.chapters)) for (const [k, v] of Object.entries(p.chapters).slice(0, 200)) if (/^\d+$/.test(k) && fin(v)) out.chapters[k] = clamp(v);
+  if (p.baselineUnknown === true) out.baselineUnknown = true;
+  const result = cleanRate(p.result); if (result) out.result = result;
+  if (p.rangesByBridge === true) out.rangesByBridge = true;
+  if (Array.isArray(p.target) && p.target.length === 2 && fin(p.target[0]) && fin(p.target[1]) && +p.target[0] >= 60 && +p.target[0] < +p.target[1] && +p.target[1] <= 400) out.target = [+p.target[0], +p.target[1]];
+  if (p.predicted && typeof p.predicted === 'object') { const pr = {}; for (const k of ['len', 'wpm']) if (fin(p.predicted[k])) pr[k] = +p.predicted[k]; if (Object.keys(pr).length) out.predicted = pr; }
+  for (const k of ['saved', 'by']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k].slice(0, 40);
+  return out;
+}
+
 // a new tweaks.json from the old one and a body: each key given replaces only that key (through its cleaner),
 // `soundOps` merges into the current `sound`; keys left out (and unknown keys of the old file) stay as they are
 export function mergeTweaks(old, body, { cleanAudio, cleanItems, cleanActors } = {}) {
@@ -60,6 +96,7 @@ export function mergeTweaks(old, body, { cleanAudio, cleanItems, cleanActors } =
   if ('items2d' in b && cleanItems) out.items2d = cleanItems(b.items2d);
   if ('actors2d' in b && cleanActors) out.actors2d = cleanActors(b.actors2d);
   if ('audio' in b && cleanAudio) out.audio = cleanAudio(b.audio);
+  if ('pace' in b) { const c = cleanPace(b.pace); if (c) out.pace = c; else delete out.pace; }
   for (const k of ['items2d', 'actors2d']) if (Array.isArray(out[k]) ? !out[k].length : out[k] && !Object.keys(out[k]).length) delete out[k];
   return out;
 }

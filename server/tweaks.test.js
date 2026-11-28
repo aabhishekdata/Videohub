@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanCuts, cleanSound, applySoundOps, mergeTweaks, readTweaksStrict, writeTweaks } from './tweaks.js';
+import { cleanCuts, cleanSound, applySoundOps, mergeTweaks, readTweaksStrict, writeTweaks, cleanPace, cleanRate } from './tweaks.js';
 import { cleanAudio } from './soundedit.js';
 import { cleanItems, cleanActors } from './edit2d.js';
 
@@ -82,4 +82,32 @@ test('readTweaksStrict: missing / empty file = {}, broken file throws 409; write
   fs.writeFileSync(f, '﻿{"v":1,"shots":{"a":1}}');
   assert.deepEqual(readTweaksStrict(f).shots, { a: 1 });
   assert.deepEqual(fs.readdirSync(tmp).filter((x) => x.endsWith('.tmp')), []);
+});
+
+test('cleanRate: a number, a dict, bad and split-id ranges', () => {
+  assert.deepEqual(cleanRate(1.1), { default: 1.1 });
+  assert.equal(cleanRate(3), null); assert.equal(cleanRate('x'), null); assert.equal(cleanRate({ chapters: { 1: 1.1 } }), null);
+  assert.deepEqual(cleanRate({ default: 1.15500001, chapters: { '1': 1.0449999, x: 1.2, '2': 9 }, ranges: [{ from: 'l0100', to: 'l0140', rate: 1.27 }, { from: 'l0033s575', to: 'l0040', rate: 1.1 }, { from: 'x1', to: 'l2', rate: 1.1 }, { from: 'l1', to: 'l2', rate: 4 }] }),
+    { default: 1.155, chapters: { '1': 1.045 }, ranges: [{ from: 'l0100', to: 'l0140', rate: 1.27 }, { from: 'l0033s575', to: 'l0040', rate: 1.1 }] });
+});
+
+test('cleanPace: clamps, drops junk, requires multiplier and baseline, null for null', () => {
+  assert.equal(cleanPace(null), null); assert.equal(cleanPace(undefined), null);
+  assert.throws(() => cleanPace('x'), (e) => e.code === 400);
+  assert.throws(() => cleanPace({ baseline: { default: 1.1 } }), (e) => e.code === 400 && /multiplier must be a number/.test(e.message));
+  assert.throws(() => cleanPace({ multiplier: 1.05 }), (e) => e.code === 400);
+  const c = cleanPace({ v: 7, multiplier: 3, mode: 'chapters', chapters: { '1': 0.2, x: 1, '2': 1.05 }, baseline: 1.1, baselineUnknown: false, result: { default: 1.155 }, rangesByBridge: true, target: [175, 160], predicted: { len: 1069.4, wpm: 'x' }, saved: '2026-11-28T10:00:00.000Z', by: 'videohub', junk: 1 });
+  assert.deepEqual(c, { v: 1, multiplier: 2, mode: 'chapters', chapters: { '1': 0.5, '2': 1.05 }, baseline: { default: 1.1 }, result: { default: 1.155 }, rangesByBridge: true, predicted: { len: 1069.4 }, saved: '2026-11-28T10:00:00.000Z', by: 'videohub' });
+  assert.equal(cleanPace({ multiplier: 1, mode: 'weird', baseline: { default: 1 } }).mode, 'film');
+});
+
+test('mergeTweaks pace: set keeps the other keys, null deletes only pace, a body without pace keeps it', () => {
+  const pace = { multiplier: 1.05, mode: 'film', baseline: { default: 1.1 }, result: { default: 1.155 }, saved: 's', by: 'videohub' };
+  const a = mergeTweaks(OLD, { pace }, C);
+  assert.equal(a.pace.multiplier, 1.05);
+  for (const k of ['shots', 'sound', 'audio', 'custom', 'cuts']) assert.deepEqual(a[k], OLD[k], k);
+  const b = mergeTweaks(a, { pace: null }, C);
+  assert.ok(!('pace' in b)); assert.deepEqual(b.custom, OLD.custom); assert.deepEqual(b.sound, OLD.sound);
+  assert.deepEqual(mergeTweaks(a, { audio: { clips: [] } }, C).pace, a.pace);   // another editor's PATCH
+  assert.deepEqual(mergeTweaks(a, { shots: {}, cuts: undefined, sound: undefined }, C).pace, a.pace);   // the PUT shape
 });

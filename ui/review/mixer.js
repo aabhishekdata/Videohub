@@ -170,7 +170,7 @@ export function createMixer({ media, projectId, live, dur, range, clips, clipUrl
     active = true; M = { volume: media.volume ?? 1, muted: !!media.muted }; master.gain.value = M.muted ? 0 : M.volume;
     ac.resume?.().catch(() => { });
     for (const l of layers) if (l.audio && !audios.has(l.id)) {
-      const a = new Audio(l.audio); a.preload = 'auto'; a.crossOrigin = 'anonymous'; audios.set(l.id, a);
+      const a = new Audio(l.audio); a.preload = 'auto'; a.crossOrigin = 'anonymous'; a.preservesPitch = true; audios.set(l.id, a);
       try { const g = ac.createGain(); ac.createMediaElementSource(a).connect(g); g.connect(master); nodes.set(l.id, g); } catch { }
     }
     media.muted = true; lastRate = media.playbackRate || 1;

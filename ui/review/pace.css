@@ -1,0 +1,104 @@
+/* Pace tuner (ui/review/pace.js): the side panel's Pace tab and the transport's pace chip. Tokens only (ui/style.css). */
+.rv2-pace { display: grid; gap: var(--sp-2, 8px); align-content: start; font-size: var(--fs-sm, 13px); }
+.rv2-pace .pc-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg, 10px); padding: var(--sp-3, 12px); display: grid; gap: var(--sp-2, 8px); min-width: 0; }
+.rv2-pace .spacer { flex: 1; }
+.rv2-pace .mono, .rv2-pace .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.rv2-pace .pc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* header: the film's wpm, its state in words, the saved state */
+.rv2-pace .pc-headrow { display: flex; align-items: center; gap: var(--sp-2, 8px); flex-wrap: wrap; }
+.rv2-pace .pc-bigwrap { display: inline-flex; align-items: baseline; gap: var(--sp-1, 4px); }
+.rv2-pace .pc-big { font: var(--fw-semi, 600) var(--fs-xl, 22px)/1.1 var(--mono); color: var(--text); letter-spacing: -.01em; }
+.rv2-pace .pc-unit { font-size: var(--fs-xs, 12px); color: var(--muted); }
+.rv2-pace .pc-line { color: var(--muted); font-size: var(--fs-xs, 12px); font-variant-numeric: tabular-nums; }
+.rv2-pace .pill.pc-ok { background: var(--green-bg); color: var(--green); }
+.rv2-pace .pill.pc-fast { background: var(--yellow-bg); color: var(--yellow); }
+.rv2-pace .pill.pc-rushed { background: var(--red-bg); color: var(--red); }
+.rv2-pace .pill.pc-slow { background: var(--blue-bg); color: var(--blue); }
+.rv2-pace .pill.pc-saved.ok { background: var(--green-bg); color: var(--green); }
+.rv2-pace .pill.pc-saved.warn { background: var(--yellow-bg); color: var(--yellow); }
+.rv2-pace .pill.pc-saved.info { background: var(--accent-bg); color: var(--accent); }
+.rv2-pace .pc-notes { display: grid; gap: var(--sp-1, 4px); }
+.rv2-pace .pc-note { font-size: var(--fs-xs, 12px); color: var(--muted); line-height: var(--lh-tight, 1.25); }
+.rv2-pace .pc-warn { color: var(--warn, var(--yellow)); }
+.rv2-pace .pc-stale { display: flex; align-items: center; gap: var(--sp-2, 8px); font-size: var(--fs-xs, 12px); color: var(--text-2, var(--text)); background: var(--yellow-bg); border-radius: var(--r, 8px); padding: var(--sp-1, 4px) var(--sp-1, 4px) var(--sp-1, 4px) var(--sp-2, 8px); }
+.rv2-pace .pc-stale span { flex: 1; }
+.rv2-pace .pc-empty { border: 1px dashed var(--border2); border-radius: var(--r-lg, 10px); padding: var(--sp-3, 12px); color: var(--muted); font-size: var(--fs-xs, 12px); line-height: var(--lh, 1.45); }
+.rv2-pace .pc-empty b { color: var(--text); display: block; font-size: var(--fs-sm, 13px); margin-bottom: var(--sp-1, 4px); }
+
+/* controls */
+.rv2-pace .pc-ctl .segs { justify-self: start; }
+.rv2-pace .pc-ctl .segs .seg[aria-pressed="true"] { color: var(--text); font-weight: var(--fw-semi, 600); }
+.rv2-pace .pc-slider { display: flex; align-items: center; gap: var(--sp-2, 8px); }
+.rv2-pace .pc-range { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.rv2-pace .pc-num { width: 72px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; padding: var(--sp-1, 4px) var(--sp-1h, 6px); }
+.rv2-pace .pc-nudge { display: flex; align-items: center; gap: var(--sp-0, 2px); flex-wrap: wrap; }
+.rv2-pace .pc-nbs { display: inline-flex; gap: var(--sp-0, 2px); }
+.rv2-pace .pc-nb { min-height: var(--ctl-h-sm, 24px); padding: 0 var(--sp-2, 8px); font-family: var(--mono); font-size: var(--fs-xs, 12px); background: var(--card); border: 1px solid var(--border2); border-radius: var(--r-sm, 6px); color: var(--text-2, var(--text)); }
+.rv2-pace .pc-nb:hover { background: var(--card2); border-color: var(--ctrl-border); color: var(--text); }
+.rv2-pace .pc-nudge .spacer { min-width: var(--sp-2, 8px); }
+.rv2-pace .pc-rd { color: var(--text-2, var(--text)); font-size: var(--fs-xs, 12px); white-space: nowrap; }
+.rv2-pace .pc-prevrow { display: flex; align-items: center; gap: var(--sp-2, 8px); flex-wrap: wrap; }
+.rv2-pace .pc-prev.on, .rv2-pace .pc-prev[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-line, var(--accent)); font-weight: var(--fw-semi, 600); }
+.rv2-pace .pc-why { color: var(--warn, var(--yellow)); }
+.rv2-pace .pc-out { background: var(--well, var(--bg)); border: 1px solid var(--border); border-radius: var(--r, 8px); padding: var(--sp-2, 8px) 10px; font-size: var(--fs-xs, 12px); line-height: 1.7; color: var(--text); font-variant-numeric: tabular-nums; }
+.rv2-pace .pc-outv.pc-bad { color: var(--text); }
+.rv2-pace .pc-span { min-height: 0; padding: 0 var(--sp-1, 4px); font-size: var(--fs-xs, 12px); color: var(--red); text-decoration: underline; text-underline-offset: 2px; }
+.rv2-pace .pc-span:hover { color: var(--text); }
+
+/* chapters table: one row group per chapter (title row over the numbers row) */
+.rv2-pace .pc-chs { padding: var(--sp-1, 4px) 0; }
+.rv2-pace .pc-scroll { overflow-x: auto; }
+.rv2-pace .pc-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs, 12px); }
+.rv2-pace .pc-table thead th { font: var(--fw-semi, 600) var(--fs-2xs, 11px)/1.2 var(--font); text-transform: uppercase; letter-spacing: var(--track-caps, .06em); color: var(--muted); text-align: right; padding: var(--sp-1h, 6px) var(--sp-1, 4px); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.rv2-pace .pc-table thead th:last-child { padding-right: var(--sp-3, 12px); }
+.rv2-pace .pc-table td { padding: 0 var(--sp-1, 4px) var(--sp-1h, 6px); text-align: right; white-space: nowrap; color: var(--text-2, var(--text)); vertical-align: middle; }
+.rv2-pace .pc-table td:last-child { padding-right: var(--sp-3, 12px); }
+.rv2-pace .pc-grp + .pc-grp th { border-top: 1px solid var(--rowline, var(--border)); }
+.rv2-pace .pc-trow th { text-align: left; font-weight: var(--fw-reg, 400); padding: var(--sp-1h, 6px) var(--sp-3, 12px) var(--sp-1, 4px); }
+.rv2-pace .pc-grp:hover th, .rv2-pace .pc-grp:hover td, .rv2-pace .pc-grp.on th, .rv2-pace .pc-grp.on td { background: var(--row); }
+.rv2-pace .pc-grp.on th, .rv2-pace .pc-grp.on td:first-child { box-shadow: inset 2px 0 0 var(--playhead, #ff5c6c); }
+.rv2-pace .pc-ct { display: flex; align-items: center; gap: var(--sp-2, 8px); min-width: 0; }
+.rv2-pace .pc-trow th.pc-ct { display: table-cell; }
+.rv2-pace .pc-trow th.pc-ct > * { vertical-align: middle; }
+.rv2-pace .pc-ctw { display: flex; align-items: center; gap: var(--sp-2, 8px); min-width: 0; min-height: var(--ctl-h-sm, 24px); contain: inline-size; }   /* a long title never widens the table; it ellipsizes */
+.rv2-pace .pc-title { display: inline-flex; align-items: baseline; gap: var(--sp-1h, 6px); flex: 0 1 auto; min-width: 0; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; font-size: var(--fs-sm, 13px); font-weight: var(--fw-med, 500); }
+.rv2-pace .pc-title:hover { background: none; color: var(--accent); }
+.rv2-pace .pc-idx { color: var(--dim); flex: none; font-size: var(--fs-xs, 12px); }
+.rv2-pace .pc-tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rv2-pace .pc-st { display: inline-flex; align-items: center; gap: var(--sp-1, 4px); flex: none; color: var(--muted); font-size: var(--fs-2xs, 11px); }
+.rv2-pace .pc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint, var(--border2)); flex: none; }
+.rv2-pace .pc-grp.pc-ok .pc-dot { background: var(--green); }
+.rv2-pace .pc-grp.pc-fast .pc-dot { background: var(--pace-fast, var(--yellow)); }
+.rv2-pace .pc-grp.pc-rushed .pc-dot { background: var(--pace-rushed, var(--red)); }
+.rv2-pace .pc-grp.pc-slow .pc-dot { background: var(--pace-slow, var(--blue)); }
+.rv2-pace .pc-grp.pc-ok .pc-word { color: var(--green); }
+.rv2-pace .pc-grp.pc-rushed .pc-word { color: var(--red); }
+.rv2-pace .pc-grp.pc-fast .pc-word { color: var(--yellow); }
+.rv2-pace .pc-grp.pc-slow .pc-word { color: var(--blue); }
+.rv2-pace .pc-warnc { color: var(--warn, var(--yellow)); }
+.rv2-pace td.pc-cm { white-space: nowrap; }
+.rv2-pace .pc-mtxt { color: var(--muted); }
+.rv2-pace .pc-mtxt.pc-own { color: var(--accent); }
+.rv2-pace .pc-table.pc-per .pc-cm { display: none; }
+/* per-chapter multiplier: on the title row, right-aligned; no spin buttons (the arrow keys step it) */
+.rv2-pace .pc-cin { display: inline-flex; align-items: center; margin-left: auto; flex: none; }
+.rv2-pace .pc-num-sm { width: 60px; min-height: var(--ctl-h-sm, 24px); padding: 0 var(--sp-1h, 6px); text-align: right; font-size: var(--fs-xs, 12px); appearance: textfield; -moz-appearance: textfield; }
+.rv2-pace .pc-num-sm::-webkit-inner-spin-button, .rv2-pace .pc-num-sm::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.rv2-pace .pc-num-sm.pc-own { border-color: var(--accent); color: var(--accent); }
+.rv2-pace .pc-x { min-height: var(--ctl-h-sm, 24px); padding: 0 var(--sp-1h, 6px); margin-left: var(--sp-0, 2px); }
+
+.rv2-pane[data-id=pace].ovf { -webkit-mask-image: none; mask-image: none; padding-bottom: var(--sp-3, 12px); }   /* the pinned footer is the cue */
+/* footer: pinned to the bottom of the scrolling pane, so Save pace is always in reach */
+.rv2-pace .pc-footcard { position: sticky; bottom: calc(-1 * var(--sp-3, 12px)); z-index: 2; gap: var(--sp-1h, 6px); padding: var(--sp-2, 8px) var(--sp-3, 12px); box-shadow: 0 -8px 12px -8px rgba(0,0,0,.6); }   /* flush with the pane's bottom edge (under its padding) */
+.rv2-pace .pc-foot { display: flex; align-items: center; gap: var(--sp-1, 4px); flex-wrap: nowrap; }
+.rv2-pace .pc-foot > button { flex: none; }
+.rv2-pace .pc-foot > button.ghost { padding: 0 var(--sp-2, 8px); }
+.rv2-pace .pc-savehint { margin-top: calc(-1 * var(--sp-1, 4px)); }
+
+/* transport: the pace chip while the preview is on */
+.rv2-transport .tp-pace { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs, 11px); color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-line, var(--accent)); border-radius: var(--r-pill, 999px); padding: 0 5px; min-width: 0; min-height: var(--ctl-h-sm, 24px); white-space: nowrap; }
+.rv2-transport .tp-pace:hover { background: var(--accent-bg); color: var(--text); }
+
+/* timeline: the Pace lane's header bar */
+.tl2-head[data-id="pace"] .tl2-hname { color: var(--text-2, var(--text)); }

@@ -36,6 +36,7 @@ What film projects must look like is in [PROJECT-CONTRACT.md](PROJECT-CONTRACT.m
 | `server/example.js` | First-run helper that copies `examples/hello-film` into the films folder. |
 | `server/thumbstudio/` | Thumbnail Studio: store, schema, templates (`templates/thumbnail`), variants and notes (the selected agent makes the images). |
 | `ui/app.js` | Pages (Projects, project, Renders, Recent renders, Disk, Settings); `ui/review.js` + `ui/review/*` the review editor; `ui/thumbstudio/*`. |
+| `ui/review/pace.js`, `pacecalc.js`, `pace.css` | The review page's Pace tab: words per minute per chapter against a target band, a speed-multiplier preview (playbackRate, pitch kept; composed with the speed select and the J/K/L shuttle in `review.js`), the timeline's Pace (wpm) row and the choice saved to `tweaks.json` `pace`. `pacecalc.js` is pure (node tests). |
 | `engine-hooks/` | Page-side hooks for the scene editor (`vhtweaks.js`) and 2D layers (`vh2d.js`) that engines can include. |
 
 ## Things that matter when changing the code

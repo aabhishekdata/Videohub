@@ -46,9 +46,18 @@ Optional; Claude writes it with `hub_project({set:{…}})`. Keys:
   "status": "in-progress",
   "render": { "script": "render.js", "workers": 2, "env": { "DUR": "42.5" }, "mux": ["-y", "-i", "{video}", "-i", "audio/mix.wav", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "{out}"] },
   "live": { "page": "index.html", "audio": "audio/mix.wav", "dur": 42.5, "fps": 60 },
-  "transcript": { "file": "voice/words.json", "offset": 0.5 }
+  "transcript": { "file": "voice/words.json", "offset": 0.5 },
+  "chapters": [{ "n": 0, "title": "Intro", "t0": 0, "t1": 41.2 }, { "n": 1, "title": "The evidence trap", "t0": 41.2, "t1": 96 }],
+  "pace": { "rate": { "default": 1.1, "chapters": { "1": 1.06 }, "ranges": [] }, "target": [160, 175], "preroll": 0.5, "tail": 12, "applied": { "saved": "<ISO>", "at": "<ISO>" } }
 }
 ```
+
+`chapters` and `pace` (optional, written by pipelines such as apple-v7's `vh_bridge.py setup`) feed the review
+page's **Pace** tab: `chapters` are in film seconds (`n` = the 0-based rate key, default the list index; a missing
+`t1` runs to the next chapter, the last to the film's end minus `pace.tail`); `pace.rate` is the speech rate the draft
+was cut at (decisions.json `rate`: a number or `{default, chapters, ranges}`), `target` the words-per-minute band
+(default 160-175), `preroll` / `tail` the unstretched lead-in and end-card seconds, `applied` the saved pace this
+draft was cut with. Without them the tab still measures the transcript (one "Whole film" chapter, rate 1.00).
 
 `status` is one of `in-progress`, `review`, `revision`, `approved`, `published`, `archived`, `done` (without one,
 VideoHub guesses: no final → in-progress; a final older than a week → done; else review). Only an explicit
@@ -189,6 +198,22 @@ ducking), `audio.clips` (sounds added on the timeline; files copied into `vhaudi
 in `engine-hooks/` — `shots`/`cuts` (scene editor: `window.VH_EDIT`), `items2d` / `actors2d` (2D layers: `window.VH2D`,
 pictures in `vh2d/`). A page that wants these edits in its renders must apply them itself (the hooks show how);
 sound edits are applied by VideoHub when it builds the mix. Never delete or overwrite these keys when editing the film.
+
+`pace` is the speech pace chosen in the review page's Pace tab (`PATCH {pace}`; `null` removes it). VideoHub never
+applies it; the film's pipeline does (apple-v7: `vh_bridge.py pace`, then a re-cut). Every multiplier is relative to
+the draft as rendered, keyed by the 0-based chapter rate key:
+
+```json
+"pace": { "v": 1, "multiplier": 1.05, "mode": "chapters", "chapters": { "1": 0.95 },
+  "baseline": { "default": 1.1, "chapters": {}, "ranges": [] }, "result": { "default": 1.155, "chapters": { "1": 1.045 } },
+  "target": [160, 175], "predicted": { "len": 1069.4, "wpm": 181 }, "saved": "<ISO>", "by": "videohub" }
+```
+
+`baseline` is the draft's rate when it was saved (`baselineUnknown: true` when project.json had none and 1.0 was
+assumed); `result` is informational (the bridge recomputes it; `rangesByBridge: true` = decisions.json ranges must be
+rescaled per chapter by the bridge). The hub cleans it (`server/tweaks.js cleanPace`: multipliers 0.5-2, rates
+0.5-2.5, range ids `l0100` / `l0033s575`) and keeps it through every other editor's PATCH and PUT. `hub_project`
+prints it.
 
 ### 5.5 Quick checks ("🔍 Scan")
 Pages with `window.qaFrame` get engine-specific frame checks; every live page gets brightness/freeze checks from its

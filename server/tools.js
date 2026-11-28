@@ -54,6 +54,14 @@ async function thumbLoc(a) {
   return { pid: t.pid, dir: t.dir };
 }
 
+// the Pace tab's saved choice (tweaks.json "pace"), one line for the agent
+const fx2 = (x) => (+x).toFixed(2);
+function paceLine(pc) {
+  const ch = pc.mode === 'chapters' ? Object.entries(pc.chapters || {}).filter(([, m]) => Math.abs(m - pc.multiplier) > 1e-9).map(([k, m]) => `, chapter ${+k + 1} x${fx2(m)}`).join('') : '';
+  const base = pc.baselineUnknown ? 'unknown' : fx2(pc.baseline?.default ?? 1);
+  return `Pace (saved in VideoHub ${pc.saved || '?'}): x${fx2(pc.multiplier)} whole film${ch} on draft rate ${base} -> decisions.json rate ${JSON.stringify(pc.result || {})}${pc.rangesByBridge ? ' (ranges: bridge)' : ''}. apple-v7: vh_bridge.py pace, then --apply, then re-cut.`;
+}
+
 export const TOOLS = {
   hub_live: {
     description: 'Open the film in VideoHub\'s live preview WITHOUT RENDERING: it plays straight from its code, the user watches and leaves notes, and the preview reloads itself when the code changes. Call this as soon as a new film (or a big change) plays, BEFORE any render; then stop and wait for the user\'s notes. Render only when the user asks. If the page lacks window.renderOut(t) + window.READY, it says why.',
@@ -93,7 +101,7 @@ export const TOOLS = {
     },
   },
   hub_project: {
-    description: 'Find this project in VideoHub (project folder, name or id). Gives its status, versions, open notes and render recipe (DUR, chunk length). `set` saves title / status / render recipe; render.mux is an ffmpeg argument array with {video} and {out} placeholders.',
+    description: 'Find this project in VideoHub (project folder, name or id). Gives its status, versions, open notes, render recipe (DUR, chunk length) and the pace saved in the Pace tab. `set` saves title / status / render recipe; render.mux is an ffmpeg argument array with {video} and {out} placeholders.',
     schema: {
       project: z.string().optional().describe('Project folder, name or id. Default: the working folder.'),
       set: z.object({ title: z.string().optional(), status: z.enum([...PROJECT_STATUSES, ...PROJECT_STATUS_ALIASES]).optional().describe('in-progress | review | revision | approved | published | archived | done'), render: z.object({ script: z.string().optional(), workers: z.number().optional(), env: z.record(z.string(), z.string()).optional(), mux: z.array(z.string()).optional() }).optional() }).optional(),
@@ -102,6 +110,7 @@ export const TOOLS = {
       let p = await resolve(a.project);
       if (a.set) { const set = { ...a.set }; if (set.status) set.status = projectStatus(set.status); await call('POST', `/api/project/${p.id}/meta`, set); p = await resolve(p.id); }
       const rc = await call('GET', `/api/project/${p.id}/recipe`).catch(() => null);
+      const tw = await call('GET', `/api/project/${p.id}/tweaks`).catch(() => null);
       const vs = (p.versionsLog || []).slice(-5);
       const open = (p.notes || []).filter(isOpen);
       return [
@@ -111,6 +120,7 @@ export const TOOLS = {
         `Latest video: ${p.latest || '—'}  ·  folder ${GB(p.sizes?.total || 0)}`,
         vs.length ? 'Latest versions: ' + vs.map(v => `v${v.v} ${v.file}${v.changedRanges ? ` (changed: ${v.changedRanges.map(([x, y]) => TC(x) + '–' + TC(y)).join(', ')})` : ''}`).join(' | ') : '',
         `Notes: ${open.length} open / ${(p.notes || []).length} total${open.length ? ' → get them with hub_notes' : ''}`,
+        tw?.pace ? paceLine(tw.pace) : '',
       ].filter(Boolean).join('\n');
     },
   },

@@ -12,6 +12,7 @@ import { h } from '../app.js';
 import { createView } from './tlview.js';
 import { ls } from './dock.js';
 import { buildRows, tickSpec, fmtTick, clipLen, assignLane, findDragSnap, snapEdgeTime, edgeScrollStep } from './tracks.js';
+import { chapterIndexAt } from './pacecalc.js';
 
 const STATUS_COLOR = { 'open': '#e6c14d', claude: '#f08a3c', 'fixed': '#46c480', 'approved': '#3a7d58', 'reopened': '#e85454' };
 const RULER = 24, PLAY = '#ff5c6c', ROWS_KEY = 'vh-tl-rows';
@@ -19,6 +20,8 @@ const HINT = 'Ctrl+wheel: zoom · Shift+wheel: pan · wheel on ruler: zoom · do
 // scene lane colours (cycled); a scene's set name keeps its colour when the film comes back to it
 const SCENE_COLORS = ['#3d5a8c', '#7a4f8c', '#3d7a63', '#8c6a3d', '#8c3d4f', '#3d7a85', '#6a7a3d', '#5a4f8c'];
 const mmss = s => { s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, '0')}`; };
+// the Pace lane (ui/review/pace.js): target band, rushed tint, fixed y scale
+const PACE_BAND = 'rgba(70,196,128,.13)', PACE_BAND_EDGE = 'rgba(70,196,128,.45)', PACE_RUSH = 'rgba(240,106,106,.18)', PACE_PREVIEW = '#f08a3c', PACE_Y = [110, 230];
 const tcs = s => `${mmss(s)}.${String(Math.floor((Math.max(0, s) % 1) * 100)).padStart(2, '0')}`;
 
 export function createTimeline(ctx) {
@@ -45,6 +48,7 @@ export function createTimeline(ctx) {
   let strip = null, stripImg = null, waveImg = null, tr = null, layers = [], cues = null, scenes = [], selScene = -1;
   let mixer = null, clips = null, clipSel = null, clipHooks = {}, clipOps = null, clipDrag = null, clipHover = null, dragging = null, hoverX = null, hoverRow = null;
   let bands = [], bandOps = null, bandDrag = null, dropAt = null;   // P4: music-level bands on the Music row; a drop's target
+  let pace = null;   // { roll, chapters, target, mAt, rushed, changed } from the Pace tab
   const layerImg = {}, peaks = new Map(), waveCache = new Map(), asked = new Set();
   let collapsed = new Set(ls.get(ROWS_KEY, []) || []), rows = [], H = 40, headEls = new Map();
   const dur = () => ctx.dur() || 1;
@@ -67,7 +71,7 @@ export function createTimeline(ctx) {
   function relayout(live = true) {   // live = false while being built: the caller's ctx (dur, time…) is not ready yet
     // an old clip without a lane gets one once (timestamp order); it is saved with it on the next real change
     if (clips) for (const c of clips.filter(q => !Number.isInteger(q.lane)).sort((p, q) => p.t - q.t)) c.lane = assignLane(clips, c, dur());
-    rows = buildRows({ live: !!ctx.live, strip, scenes, transcript: tr, layers, cues, clips, canClips: !!clips, collapsed });
+    rows = buildRows({ live: !!ctx.live, strip, scenes, transcript: tr, layers, cues, clips, canClips: !!clips, collapsed, pace: !!pace });
     H = Math.max(20, rows.reduce((s, r) => s + r.h, 0));
     heads.innerHTML = ''; headEls = new Map();
     for (const r of rows) {
@@ -152,7 +156,7 @@ export function createTimeline(ctx) {
       g.fillStyle = i % 2 ? '#14151a' : '#17181e'; g.fillRect(0, r.y, w, r.h);
       const dim = r.kind === 'layer' && !on(r.id);
       const he = headEls.get(r.id); if (he && he.off !== dim) { he.off = dim; he.el.classList.toggle('off', dim); }
-      ({ pic: drawPic, mix: drawMix, scenes: drawScenes, notes: drawNotes, text: drawText, layer: drawLayer, cues: drawLayer, clips: drawClips })[r.kind]?.(r, a, b, now, dim);
+      ({ pic: drawPic, mix: drawMix, scenes: drawScenes, notes: drawNotes, text: drawText, pace: drawPace, layer: drawLayer, cues: drawLayer, clips: drawClips })[r.kind]?.(r, a, b, now, dim);
       if (r.id === 'music' && bands.length) drawBands(r);
       g.restore();
       g.fillStyle = '#0d0e12'; g.fillRect(0, r.y + r.h - 1, w, 1);
@@ -246,6 +250,36 @@ export function createTimeline(ctx) {
       g.fillRect(x0, y0 + 2, Math.max(2, x1 - x0 - 1), hh - 4);
       if (x1 - x0 > 14) { g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0 - 2, hh); g.clip(); g.fillStyle = cur ? '#ffffff' : '#b9bcc6'; g.fillText(txt, x0 + 3, y0 + hh / 2); g.restore(); }
     });
+  }
+  // words per minute over the film: the target band, rushed stretches tinted, the (previewed) curve, chapter lines
+  function drawPace(r, a, b) {
+    if (!pace) return;
+    const w = W(), y0 = r.y, hh = r.h - 1, [lo, hi] = pace.target, [ya, yb] = PACE_Y;
+    const yOf = v => y0 + hh - (Math.max(ya, Math.min(yb, v)) - ya) / (yb - ya) * hh;
+    g.fillStyle = '#0b0c0f'; g.fillRect(0, y0, w, hh);
+    for (const [s0, s1] of pace.rushed) { const x0 = tx(s0), x1 = tx(s1); if (x1 >= 0 && x0 <= w) { g.fillStyle = PACE_RUSH; g.fillRect(x0, y0, Math.max(1, x1 - x0), hh); } }
+    const bt = Math.round(yOf(hi)), bb = Math.round(yOf(lo));
+    g.fillStyle = PACE_BAND; g.fillRect(0, bt, w, Math.max(1, bb - bt));
+    if (r.collapsed) return;
+    g.fillStyle = PACE_BAND_EDGE; g.fillRect(0, bt, w, 1); g.fillRect(0, bb, w, 1);
+    g.font = '10px Cascadia Mono, Consolas, monospace'; g.textBaseline = 'middle';
+    pace.chapters.forEach((c, i) => {
+      const x = Math.round(tx(c.t0)); if (x < -40 || x > w) return;
+      g.fillStyle = '#4a4e5c'; if (i) g.fillRect(x, y0, 1, hh);
+      g.fillStyle = '#a3a6b3'; g.textBaseline = 'top'; g.fillText(String(c.n + 1), x + 3, y0 + 2);
+    });
+    const R = pace.roll, st = R.step, i0 = Math.max(0, Math.floor((a - R.t0) / st) - 1), i1 = Math.min(R.wpm.length - 1, Math.ceil((b - R.t0) / st) + 1);
+    g.strokeStyle = pace.changed ? PACE_PREVIEW : r.color; g.lineWidth = 1.5; g.lineJoin = 'round'; g.beginPath();
+    let pen = false;
+    for (let i = i0; i <= i1; i++) {
+      const t = R.t0 + i * st, v = R.wpm[i];
+      if (!Number.isFinite(v)) { pen = false; continue; }
+      const x = tx(t), y = yOf(v * pace.mAt(t));
+      if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; }
+    }
+    g.stroke();
+    // the band's limits at the right edge (chapter numbers sit top-left)
+    g.fillStyle = '#8e919d'; g.textBaseline = 'middle'; g.textAlign = 'right'; g.fillText(String(hi), w - 4, Math.max(y0 + 6, bt - 6)); g.fillText(String(lo), w - 4, Math.min(y0 + hh - 6, bb + 6)); g.textAlign = 'left';
   }
   function drawLayer(r, a, b, now, dim) {
     const w = W(), y0 = r.y, hh = r.h;
@@ -433,6 +467,12 @@ export function createTimeline(ctx) {
     const t = xt(x);
     if (!r) return plainTip(t);
     if (r.kind === 'layer' || r.kind === 'cues') { const c = cueNear(x, r); tipTxt.textContent = c ? `${c.name} · ${tcs(c.t)} · click: jump here` : `${r.label} · ${mmss(t)}`; stripTip(c ? c.t : t); return; }
+    if (r.kind === 'pace' && pace) {
+      const R = pace.roll, i = Math.round((t - R.t0) / R.step), v = R.wpm[Math.max(0, Math.min(R.wpm.length - 1, i))], k = chapterIndexAt(pace.chapters, t), c = pace.chapters[k], m = pace.mAt(t);
+      const here = Number.isFinite(v) ? (Math.abs(m - 1) > 1e-9 ? `${Math.round(v)} → ${Math.round(v * m)} wpm here` : `${Math.round(v)} wpm here`) : 'no speech here';
+      const rush = pace.rushed.some(([s0, s1]) => t >= s0 && t < s1) ? ' · rushed' : '';
+      tipTxt.textContent = `${c && !c.synthetic ? `Ch ${c.n + 1} ${c.title} · ` : ''}${here}${rush}${c?.wpm != null ? ` · chapter ${Math.round(c.wpm * (pace.mAt(c.t0)))} wpm` : ''} · target ${pace.target[0]}-${pace.target[1]}`; tipCv.hidden = true; return;
+    }
     if (r.kind === 'clips') { const ck = clipAt(x, y, r); if (ck) { tipTxt.textContent = `${ck.name || 'sound'} · ${tcs(ck.t)} · volume ${Math.round((ck.gain ?? 1) * 100)}% · drag: move · click: settings`; stripTip(ck.t); } else { tipTxt.textContent = `${r.label} · ${mmss(t)}`; stripTip(t); } return; }
     const sc = sceneAt(x, r);
     if (sc) { const i = scenes.indexOf(sc); tipTxt.textContent = `Scene ${i + 1}: ${sc.name}${sc.set ? ' (' + sc.set + ')' : ''} · ${mmss(sc.t0)}–${mmss(sc.t1)} (${(sc.t1 - sc.t0).toFixed(1)} s) · click: jump to start · Shift+click: set range`; stripTip(sc.t0); return; }
@@ -679,6 +719,8 @@ export function createTimeline(ctx) {
     setStrip(meta) { strip = meta; relayout(); const img = new Image(); img.onload = () => { stripImg = img; draw(); }; img.src = meta.url; },
     setWave(url) { const img = new Image(); img.onload = () => { waveImg = img; draw(); }; img.src = url; },
     setTranscript(t) { tr = t && t.ok ? t : null; relayout(); },
+    // the Pace lane's data (null = no lane); a new presence rebuilds the rows, a new curve only redraws
+    setPace(p) { const had = !!pace; pace = p || null; if (had !== !!pace) relayout(); else draw(); },
     // clips: the live list (the editor changes it in place); hooks: { select(id), moving(clip), moved(clip) }
     setClips(list, hooks) { clips = Array.isArray(list) ? list : null; if (hooks) clipHooks = hooks; relayout(); },
     // P3b: { begin(), move(id, patch), end(), remove(id), duplicate(id) → newId }; a gesture commits once through these

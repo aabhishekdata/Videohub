@@ -260,7 +260,7 @@ function projectCard(p) {
     h('div', { class: 'body' },
       h('div', { class: 't', title: p.label }, p.title),
       h('div', { class: 'meta' }, pill(p.status, (PROJECT_STATUS_LABEL[p.status] || p.status) + (p.statusAuto && p.status !== 'in-progress' ? '*' : '')), pill('fam', FAMILY[p.family] || p.family), p.notesOpen ? pill('open', p.notesOpen + (p.notesOpen === 1 ? ' note' : ' notes')) : null),
-      h('div', { class: 'meta' }, h('span', {}, GB(p.sizes?.total)), p.finalSize ? h('span', { class: ratio > 3 ? 'red' : 'muted' }, `final ${GB(p.finalSize)}${ratio > 1.5 ? ` · ${ratio.toFixed(1)}×` : ''}`) : null, h('span', { class: 'spacer' }), h('span', { class: 'dim' }, AGO(p.updated)),
+      h('div', { class: 'meta' }, h('span', {}, GB(p.sizes?.total)), p.finalSize ? h('span', { class: ratio > 3 ? 'yellow' : 'muted' }, `final ${GB(p.finalSize)}${ratio > 1.5 ? ` · ${ratio.toFixed(1)}×` : ''}`) : null, h('span', { class: 'spacer' }), h('span', { class: 'dim' }, AGO(p.updated)),
         ),
       h('div', { class: 'cardfoot' },
         h('span', { class: 'dim' }, p.notesTotal ? `${p.notesTotal} notes` : ''),
@@ -588,8 +588,9 @@ function guardPanel(gs, { full = false } = {}) {
   const cores = gs.cores || navigator.hardwareConcurrency || 12;
   const pct = v => v >= 100 ? '100% · unlimited' : `${v}% · ≈${(v * cores / 100).toFixed(1)} cores`;
   const same = p => Object.entries(p).every(([k, v]) => (typeof v === 'boolean' ? !!gs[k] === v : +gs[k] === v));
+  // a chooser, not actions: .segs with the current preset .on (the page's one primary is Save)
   const presets = h('div', { class: 'row', style: { gap: '8px', margin: '2px 0 10px' } }, h('span', { class: 'muted', style: { width: '120px' } }, 'Speed'),
-    PRESETS.map(([name, help, p]) => h('button', { class: same(p) ? 'primary' : '', title: help, onclick: async () => { await api('/api/guard/settings', { method: 'POST', body: p }); toast(`Render speed: ${name}`); redraw(); } }, name)));
+    h('span', { class: 'segs', role: 'radiogroup', 'aria-label': 'Render speed' }, PRESETS.map(([name, help, p]) => h('button', { class: 'seg' + (same(p) ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(same(p)), title: help, onclick: async () => { await api('/api/guard/settings', { method: 'POST', body: p }); toast(`Render speed: ${name}`); redraw(); } }, name))));
   // full power for a while, then the current settings come back by themselves (also after a restart)
   const temp = gs.temp && Date.parse(gs.temp.until) > Date.now() ? gs.temp : null;
   const hhmm = iso => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -633,16 +634,16 @@ async function diskPage(page) {
   const inPreset = (c, k) => k === 'safe' ? c.preset === 'safe' : (c.preset === 'safe' || c.preset === 'deep');
   const presetSum = k => d.candidates.filter(c => inPreset(c, k)).reduce((s, c) => s + c.size, 0);
   const checked = new Set(d.candidates.filter(c => inPreset(c, 'safe')).map(c => c.id));
-  const setPreset = k => { checked.clear(); for (const c of d.candidates) if (inPreset(c, k)) checked.add(c.id); document.querySelectorAll('.items input[data-id]').forEach(i => { i.checked = checked.has(i.dataset.id); }); presetBtns.forEach(b => b.classList.toggle('primary', b.dataset.k === k)); upd(); };
+  const setPreset = k => { checked.clear(); for (const c of d.candidates) if (inPreset(c, k)) checked.add(c.id); document.querySelectorAll('.items input[data-id]').forEach(i => { i.checked = checked.has(i.dataset.id); }); presetBtns.forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-checked', String(b.dataset.k === k)); }); upd(); };
   const presetBtns = [['safe', 'Safe (recommended)', 'No longer needed: replaced chunks (chunks_v*, chunks_prev*), Chrome profiles, ' + 3 + ' days or older check frames and test clips, silent copies and old previews. Chunks needed for partial renders of films in review are kept.'],
     ['deep', 'Deep', 'Safe cleanup plus recent check frames, old versions (moved to the archive) and render chunks of finished/approved films (partial rendering will no longer be available).']]
-    .map(([k, t, help]) => h('button', { 'data-k': k, title: help, class: k === 'safe' ? 'primary' : '', onclick: () => setPreset(k) }, `${t} · ${GB(presetSum(k))}`));
+    .map(([k, t, help]) => h('button', { 'data-k': k, title: help, type: 'button', role: 'radio', 'aria-checked': String(k === 'safe'), class: k === 'safe' ? 'seg on' : 'seg', onclick: () => setPreset(k) }, `${t} · ${GB(presetSum(k))}`));
   const allBtn = h('button', { class: 'primary', 'data-clean': '1', onclick: () => runClean(d.candidates.filter(c => checked.has(c.id)), () => render()) });
   const rows = (d.projects || []).filter(r => r.deep >= (50 << 20) || r.chunks >= (50 << 20));
   page.append(h('h2', {}, 'Render leftovers · all projects'),
     h('div', { class: 'panel' },
       h('div', { class: 'sub', style: { marginBottom: '8px' } }, `Cleanup sends files to the ${trashName()} (old versions to the archive). You can also change individual selections in the list below.`),
-      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Preset:'), presetBtns, h('span', { class: 'spacer' }), allBtn),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Preset:'), h('span', { class: 'segs', role: 'radiogroup', 'aria-label': 'Cleanup preset' }, presetBtns), h('span', { class: 'spacer' }), allBtn),
       d.busy?.length ? h('div', { class: 'sub', style: { marginTop: '8px' } }, '⏳ Projects currently excluded: ', d.busy.map(b => `${b.name} (${b.reason})`).join(' · '), '. They will appear in the list when rendering finishes.') : null,
       rows.length ? h('table', { class: 't', style: { marginTop: '10px' } },
         h('tr', {}, h('th', {}, 'Project'), h('th', {}, 'Status'), h('th', { class: 'num' }, 'Films'), h('th', { class: 'num' }, 'Leftovers · safe'), h('th', { class: 'num' }, 'Leftovers · deep'), h('th', { class: 'num' }, 'Total'), h('th', {})),

@@ -18,6 +18,14 @@ test('buildRows: order, heights, collapse, placeholders and clip lanes', () => {
   assert.equal(L[2].cues, true);
 });
 
+test('buildRows: the pace row sits right after Text, and only when asked for', () => {
+  const R = buildRows({ live: false, strip: null, scenes: [], transcript: { ok: true }, layers: [{ id: 'vo', label: 'Voice' }], pace: true, collapsed: ['pace'] });
+  assert.deepEqual(R.map(r => r.id), ['mix', 'notes', 'text', 'pace', 'vo']);
+  const P = R.find(r => r.id === 'pace');
+  assert.equal(P.kind, 'pace'); assert.equal(P.label, 'Pace (wpm)'); assert.equal(P.h, 14); assert.equal(P.full, 44); assert.equal(P.header, null);
+  assert.ok(!buildRows({ live: true, transcript: null, layers: [], pace: false }).some(r => r.id === 'pace'));
+});
+
 test('lanes: assignLane picks the first free lane of the kind; laneCount = max + 2', () => {
   const clips = [{ id: 'a', kind: 'sfx', t: 0, dur: 2, lane: 0 }, { id: 'b', kind: 'sfx', t: 1, dur: 2, lane: 1 }, { id: 'm', kind: 'music', t: 0, dur: 9, lane: 0 }];
   assert.equal(assignLane(clips, { id: 'n', kind: 'sfx', t: 1.5, dur: 1 }), 2);

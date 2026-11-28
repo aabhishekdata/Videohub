@@ -19,7 +19,7 @@ export function createSidePanel({ tabs = [], foot = null, key = 'vh-side-tab' })
     cur = id;
     for (const [k, x] of T) { const on = k === id; x.btn.classList.toggle('on', on); x.btn.setAttribute('aria-selected', on ? 'true' : 'false'); x.pane.classList.toggle('on', on); }
     if (keep.has(id)) ls.set(key, id);
-    reveal();
+    reveal(); ovf(t.pane);
   }
   // keep the active tab fully inside the (scrollbar-less) strip
   function reveal() {
@@ -37,6 +37,13 @@ export function createSidePanel({ tabs = [], foot = null, key = 'vh-side-tab' })
   // the strip's width changes with the side splitter
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => reveal()) : null;
   ro?.observe(nav);
+  // .ovf (a fade at the bottom edge) while the open pane has more below than it shows
+  function ovf(pane) {
+    if (!pane?.classList.contains('on')) return;
+    const more = pane.scrollHeight - pane.clientHeight > 1 && pane.scrollTop + pane.clientHeight < pane.scrollHeight - 2;
+    if (pane.classList.contains('ovf') !== more) pane.classList.toggle('ovf', more);
+  }
+  const po = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { for (const e of es) ovf(e.target.closest('.rv2-pane')); }) : null;
   function add({ id, label, el: content }, { select = false } = {}) {
     if (T.has(id)) { if (select) show(id); return; }
     const lab = mk('span', 'rv2-tlab'); lab.textContent = label;
@@ -44,12 +51,14 @@ export function createSidePanel({ tabs = [], foot = null, key = 'vh-side-tab' })
     const btn = mk('button', keep.has(id) ? 'rv2-tab' : 'rv2-tab rv2-tab-x', { 'data-id': id, role: 'tab', 'aria-selected': 'false', type: 'button', title: label }); btn.append(lab, badge);
     btn.addEventListener('click', () => show(id));
     const pane = mk('section', 'rv2-pane', { 'data-id': id, role: 'tabpanel' }); if (content) pane.append(content);
+    pane.addEventListener('scroll', () => ovf(pane), { passive: true });
+    po?.observe(pane); if (content) po?.observe(content);
     nav.append(btn); body.append(pane); T.set(id, { btn, pane, badge });
     if (select || !cur) show(id);
   }
   function remove(id) {
     const t = T.get(id); if (!t) return;
-    t.btn.remove(); t.pane.remove(); T.delete(id); hist = hist.filter(x => x !== id);
+    po?.unobserve(t.pane); t.btn.remove(); t.pane.remove(); T.delete(id); hist = hist.filter(x => x !== id);
     if (cur === id) { cur = null; const back = hist.slice().reverse().find(x => T.has(x)) || T.keys().next().value; if (back) show(back); }
   }
   for (const t of tabs) add(t);
@@ -59,6 +68,6 @@ export function createSidePanel({ tabs = [], foot = null, key = 'vh-side-tab' })
   return {
     el, show, add, remove, has: id => T.has(id), current: () => cur,
     setBadge(id, n) { const t = T.get(id); if (!t) return; t.badge.textContent = n === '' || n == null ? '' : String(n); t.badge.hidden = !t.badge.textContent; },
-    destroy() { ro?.disconnect(); T.clear(); el.remove(); },
+    destroy() { ro?.disconnect(); po?.disconnect(); T.clear(); el.remove(); },
   };
 }

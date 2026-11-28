@@ -90,7 +90,7 @@ function el(tag, attrs = {}, ...kids) {
 
 // ctx: { now, dur, fps, frame, chunkSec, paused, seek, step, togglePlay, setRate, speeds, range, rangeOk, setIn, setOut,
 //        clearRange, applyRange(aText, bText) → bool, noteForRange, loopOn, toggleLoop, muted, setMuted, volume, setVolume,
-//        captionsAvailable, captionsOn, toggleCaptions, newNote, saveFrame, fullscreen, view /* tlview */, toast, host }
+//        captionsAvailable, captionsOn, toggleCaptions, newNote, saveFrame, fullscreen, view /* tlview */, toast, host, openPace? }
 export function createTransport(ctx) {
   const fps = () => ctx.fps() || 30, V = ctx.view;
   const bt = (label, title, fn, pri, cls = 'tbtn') => el('button', { class: cls, title, 'data-pri': pri, onclick: fn }, label);
@@ -100,6 +100,9 @@ export function createTransport(ctx) {
   const tc = el('button', { class: 'tc', title: 'Go to time / frame (G): 1:23.4 · 83.4 · k1234 · +2 · −10f', 'data-pri': 9, 'data-fit-static': '', onclick: () => focusTime() });
   const tcIn = el('input', { class: 'tp-tcin', 'data-pri': 9, hidden: true, placeholder: '3:14.5 · 194.5 · k11640 · +2', spellcheck: 'false', autocomplete: 'off' });
   const speedSel = el('select', { title: 'Speed ([ / ])', 'data-pri': 6, onchange: () => ctx.setRate(+speedSel.value) }, (ctx.speeds || [1]).map(s => el('option', { value: s, selected: s === 1 }, s + '×')));
+  // the Pace tab's preview multiplier (shown while its preview is on); a click opens the tab
+  // pri 8: it is the only sign outside the Pace tab that playback is altered, so it outlasts the speed select and CC
+  const paceBtn = el('button', { class: 'tbtn tp-pace', 'data-pri': 8, hidden: true, onclick: () => ctx.openPace?.() });
   const badge = el('span', { class: 'tp-shuttle', hidden: true, 'data-pri': 9, title: 'J / L: rewind / fast forward · K: stop' });
   // range (I/O): from one frame to another, typed or picked; loop it, or attach it to a note
   const rIn = bt('⟦ Range start', 'Start a range at this frame (I). Add a note, lower the music, or loop the selected range.', () => ctx.setIn(ctx.frame()), 7, 'tbtn kf');
@@ -130,7 +133,7 @@ export function createTransport(ctx) {
     bt('⏮', 'Go to start (Home)', () => ctx.seek(0), 5), bt('−5s', 'Back 5 s (Shift+←)', () => ctx.seek(ctx.now() - 5), 3),
     bt('◀︎|', 'Back 1 frame (←) · hold: rewind (J)', () => ctx.step(-1), 9), playBtn, bt('|▶︎', 'Forward 1 frame (→) · fast forward: L', () => ctx.step(1), 9),
     bt('+5s', 'Forward 5 s (Shift+→)', () => ctx.seek(ctx.now() + 5), 3), bt('⏭', 'Go to end (End)', () => ctx.seek(ctx.dur() - 1 / fps()), 5),
-    tc, tcIn, speedSel, badge, ...rangeEls, el('span', { class: 'spacer' }), zoomGroup, noteBtn, ccBtn, muteBtn, vol,
+    tc, tcIn, speedSel, paceBtn, badge, ...rangeEls, el('span', { class: 'spacer' }), zoomGroup, noteBtn, ccBtn, muteBtn, vol,
     bt('📷', 'Save frame as an image', () => ctx.saveFrame(), 3), bt('⛶', 'Fullscreen (F)', () => ctx.fullscreen(), 7), more);
 
   // ---- timecode field
@@ -223,6 +226,13 @@ export function createTransport(ctx) {
   return {
     el: row, update, focusTime, setShuttle, updRange, refit: fit.refit,
     rate: () => +speedSel.value,
+    showPace(f) {
+      speedSel.dataset.pri = f == null ? 6 : 5;   // while the chip shows (it carries the speed too), the select gives way before CC
+      setHidden(paceBtn, f == null); if (f == null) return;
+      // the speed select may sit in the ⋯ menu, so the chip also carries a speed other than 1×
+      const sp = +speedSel.value || 1, txt = (sp !== 1 ? sp + '× · ' : '') + 'pace ×' + (+f).toFixed(2);
+      if (paceBtn.textContent !== txt) { paceBtn.textContent = txt; paceBtn.setAttribute('aria-label', `Pace preview x${(+f).toFixed(2)}${sp !== 1 ? `, speed ${sp}x` : ''}, open Pace tab`); paceBtn.title = 'Pace preview is on: speech pace ×' + (+f).toFixed(2) + (sp !== 1 ? ` at speed ${sp}×` : '') + ' (click: Pace tab)'; }
+    },
     showRate(r) { const s = String(r); if ([...speedSel.options].some(o => o.value === s)) speedSel.value = s; },
     destroy() { fit.destroy(); offView(); rangePop?.close(); },
   };

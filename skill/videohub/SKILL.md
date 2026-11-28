@@ -93,7 +93,9 @@ render protection keeps the PC usable). `mode:"preview"` gives a quick half-size
 ## What the user changes in VideoHub without you
 A film's `tweaks.json` holds edits the user makes in VideoHub: `sound` (levels, "Remove music", ducking),
 `audio.clips` (sounds added on the timeline, files in `vhaudio/`), and — on engines with VideoHub's hooks — `shots` /
-`cuts` (scene editor), `items2d` / `actors2d` (2D layers, files in `vh2d/`). Never delete or overwrite these files or
+`cuts` (scene editor), `items2d` / `actors2d` (2D layers, files in `vh2d/`), and `pace` (the speech pace chosen in
+the review page's Pace tab: a multiplier on the draft's rate, whole film or per chapter; `hub_project` prints it, and
+the film's pipeline applies it, e.g. apple-v7 `vh_bridge.py pace`). Never delete or overwrite these files or
 keys when you edit the film; read them when a note mentions something the code does not draw. "Make permanent" = move
 an entry into the film's code and remove it from `tweaks.json`.
 

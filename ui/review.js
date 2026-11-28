@@ -20,6 +20,8 @@ import { createTransport, createShuttle } from './review/transport.js';
 import { createApplyQueue } from './review/applyqueue.js';
 import { createLibrary } from './review/library.js';
 import { installTips } from './review/tips.js';
+import { createPacePanel } from './review/pace.js';
+import { composeRate } from './review/pacecalc.js';
 
 const ICON = {
   cursor: '<path d="M5 3l13 7.5-5.5 1.5-2.5 5.5z"/>',
@@ -217,6 +219,7 @@ export async function reviewPage(page, id, relArg = '') {
   const liveCover = liveSrc ? createLiveCover({ source: liveSrc, save: data => api(`/api/project/${id}/live-thumb`, { method: 'POST', body: data }) }) : null;
   const videoA = liveSrc || h('video', { src: '/media?p=' + encodeURIComponent(cur.path), preload: 'auto', playsinline: true });
   const videoB = h('video', { preload: 'auto', muted: true, playsinline: true, class: 'vb', hidden: true });
+  for (const v of liveSrc ? [videoB] : [videoA, videoB]) v.preservesPitch = true;   // the Pace preview changes speed, never pitch (Chromium's default; set for clarity)
   const diffCv = h('canvas', { class: 'diff', hidden: true });
   const ov = h('canvas', { class: 'ov' });
   const wipeHandle = h('div', { class: 'wipe', hidden: true }, h('span', {}, '⇔'));
@@ -268,12 +271,13 @@ export async function reviewPage(page, id, relArg = '') {
     muted: () => master().muted, setMuted: m => setMaster({ muted: m }), volume: () => master().volume, setVolume: v => setMaster({ volume: v, muted: false }),
     captionsAvailable: () => !!trData, captionsOn: () => ccOn, toggleCaptions: () => toggleCaptions(),
     newNote: () => { ensureDraft(); notesPanel.focusText(); }, saveFrame: () => saveFrame(), fullscreen: () => fullscreen(),
-    view: timeline.view, toast, host: () => rv2,
+    view: timeline.view, toast, host: () => rv2, openPace: () => side?.show('pace'),
   });
   // J/K/L: forward via the raw playbackRate (the speed select keeps its value), reverse by seeks
   const shuttle = createShuttle({
     now: () => nowT(), seek: t => seek(t), play: () => { videoA.play().catch(() => { }); }, pause: () => { videoA.pause(); videoB.pause(); },
-    setPlaybackRate: r => { videoA.playbackRate = r; videoB.playbackRate = r; }, baseRate: () => transport.rate(), seeking: () => !!videoA.seeking,
+    // the forward shuttle plays at its step × the Pace preview; stop / reverse go back to speed × pace (createShuttle is pace-blind)
+    setPlaybackRate: r => { const x = shuttle.speed() > 0 ? r * paceF() : r; videoA.playbackRate = x; videoB.playbackRate = x; }, baseRate: () => transport.rate() * paceF(), seeking: () => !!videoA.seeking,
     fps, onChange: s => transport.setShuttle(s),
   });
   const notesPanel = createNotesPanel({
@@ -290,9 +294,17 @@ export async function reviewPage(page, id, relArg = '') {
     onCount: n => side?.setBadge('notes', n || ''),
   });
   // side panel: Notes / Sounds / Clip; `Send to ${agentName()}` sits under the panes, visible on every tab
-  const soundsHost = h('div', { class: 'rv2-sounds' }), clipHost = h('div', { class: 'rv2-clip' });
+  const soundsHost = h('div', { class: 'rv2-sounds' }), clipHost = h('div', { class: 'rv2-clip' }), paceHost = h('div', { class: 'rv2-pace-host' });
   const nfoot = notesPanel.el.querySelector('.rv2-nfoot');
-  side = createSidePanel({ tabs: [{ id: 'notes', label: '📝 Notes', el: notesPanel.el }, { id: 'sounds', label: '🎵 Sounds', el: soundsHost }, { id: 'clip', label: '🎚 Selected sound', el: clipHost }], foot: nfoot });
+  side = createSidePanel({ tabs: [{ id: 'notes', label: 'Notes', el: notesPanel.el }, { id: 'sounds', label: 'Sounds', el: soundsHost }, { id: 'clip', label: 'Selected sound', el: clipHost }, { id: 'pace', label: 'Pace', el: paceHost }], foot: nfoot });
+  // Pace tab (always there: the transcript comes later and an added tab would be a closable editor tab)
+  const isLatest = liveMode || !p.latest || cur.rel === p.latest;
+  const pace = createPacePanel({
+    projectId: id, title: p.title, meta: p.meta || {}, dur: () => dur(), isLive: liveMode, isLatest, latestName: p.latest,
+    seek: t => seek(t), now: () => nowT(), speed: () => transport.rate(), timeline,
+    onPreview: () => { paceK = -1; applyRate(); }, onChange: () => { paceK = -1; applyRate(); },
+  });
+  paceHost.append(pace.el);
   const showNotes = () => side.show('notes');   // a hidden pane can neither take focus nor scroll
   const helpBox = h('div', { class: 'rv2-help', hidden: true, onclick: () => toggleHelp(false) }, h('div', { class: 'panel', onclick: e => e.stopPropagation() }, h('h2', { style: { marginTop: 0 } }, 'Keyboard shortcuts'), h('div', { class: 'kv' }, HELP.flatMap(([k, d]) => [h('div', { class: 'k mono' }, k), h('div', {}, d)]))));
   const tourBar = h('div', { class: 'tourbar', hidden: true });
@@ -369,13 +381,26 @@ export async function reviewPage(page, id, relArg = '') {
   }
   const seekFrame = f => seek((f + 0.5) / fps());
   const nowT = () => target ?? videoA.currentTime;   // relative jumps start from where the latest seek is heading
-  videoA.addEventListener('seeked', () => { if (pendingSeek != null) { const t = pendingSeek; pendingSeek = null; seek(t); } else target = null; tick(); });
+  videoA.addEventListener('seeked', () => { if (pendingSeek != null) { const t = pendingSeek; pendingSeek = null; seek(t); } else target = null; paceK = -1; applyRate(); tick(); });
   function step(n) { videoA.pause(); videoB.pause(); const base = target != null ? Math.floor(target * fps() + 1e-4) : S.frame; seekFrame(base + n); }
   function togglePlay() {
     if (videoA.paused) { if (S.loopOn && rangeOk()) { const [a, b] = rangeSec(); if (videoA.currentTime >= b - 0.5 / fps() || videoA.currentTime < a) seek(a); } videoA.play().catch(() => { }); if (S.cmp) videoB.play().catch(() => { }); }
     else { videoA.pause(); videoB.pause(); if (S.cmp) videoB.currentTime = videoA.currentTime; }
   }
-  function setRate(r) { shuttle.stop({ pause: false }); videoA.playbackRate = r; videoB.playbackRate = r; transport.showRate(r); }
+  function setRate(r) { shuttle.stop({ pause: false }); transport.showRate(r); applyRate(); }
+  // playbackRate = speed select × the Pace preview's multiplier at t (or the forward shuttle × pace; reverse writes
+  // nothing). defaultPlaybackRate too, so a new src (review copy, compare video) keeps it. Live films: speed only.
+  let paceK = -1;
+  const paceF = (t = nowT()) => pace?.active() ? pace.multAt(t) : 1;
+  function applyRate(t) {
+    const f = paceF(t), r = composeRate({ speed: transport.rate(), paceF: f, shuttle: shuttle.speed() });
+    if (r == null) return;
+    for (const v of [videoA, videoB]) {
+      if (Math.abs((v.playbackRate || 1) - r) > 1e-4) v.playbackRate = r;
+      if (v !== liveSrc) v.defaultPlaybackRate = r;
+    }
+    transport.showPace(pace?.active() ? f : null);
+  }
   // the compare video follows every play/pause, whatever started it (loop, 'changed only', keys)
   videoA.addEventListener('play', () => { if (quickEmpty(S.draft)) cancelDraft(); if (shuttle.speed() < 0) shuttle.stop({ pause: false }); transport.update(shownT()); if (S.cmp) videoB.play().catch(() => { }); });
   videoA.addEventListener('pause', () => { if (shuttle.speed() > 0) shuttle.stop({ pause: false }); transport.update(shownT()); if (S.cmp) { videoB.pause(); videoB.currentTime = videoA.currentTime; } });
@@ -388,6 +413,7 @@ export async function reviewPage(page, id, relArg = '') {
     // while playing the frame callback's time is exact; once paused currentTime is the truth (a late callback can be stale)
     const t = liveSrc?.displayedTime ?? (meta && !videoA.paused ? meta.mediaTime : videoA.currentTime);
     S.frame = Math.floor(t * fps() + 1e-4);
+    if (pace?.active()) { const k = pace.chapterAt(t); if (k !== paceK) { paceK = k; applyRate(t); } }   // one rate change per chapter boundary
     transport.update(t);
     if (S.loopOn && rangeOk() && !videoA.paused) { const [a, b] = rangeSec(); if (t >= b - 0.5 / fps()) seek(a); }
     if (S.cmp && !videoA.paused && Math.abs(videoB.currentTime - t) > 0.12) videoB.currentTime = t;
@@ -410,6 +436,7 @@ export async function reviewPage(page, id, relArg = '') {
   }
   videoA.addEventListener('timeupdate', () => tick());
   videoA.addEventListener('loadedmetadata', () => {
+    paceK = -1; applyRate();   // a new src (review copy) starts at defaultPlaybackRate; before the early returns below
     if (liveSrc) { cur.fps = liveSrc.info.fps; cur.dur = liveSrc.info.dur; cur.w = liveSrc.info.w; cur.h = liveSrc.info.h; }   // the page told its real timing/size
     layout(); startFrameLoop();
     if (S.resumeAt != null) { seek(S.resumeAt); if (S.resumePlay) videoA.play().catch(() => { }); S.resumeAt = null; return; }
@@ -818,7 +845,7 @@ export async function reviewPage(page, id, relArg = '') {
     else { proxyPill.className = 'pill approved'; proxyPill.textContent = st.fps != null && st.state === 'playing' ? `live · ${st.fps} fps` : 'live · ready'; }
   }
   // ---------- narration text: timeline row + captions under the video
-  api(`/api/project/${id}/transcript`).then(tr => { if (!tr?.ok) return; trData = tr; timeline.setTranscript(tr); transport.update(shownT()); updCaptions(); }).catch(() => { });
+  api(`/api/project/${id}/transcript`).then(tr => { pace?.setTranscript(tr); if (!tr?.ok) return; trData = tr; timeline.setTranscript(tr); transport.update(shownT()); updCaptions(); }).catch(() => { });
   function toggleCaptions() { if (!trData) return; ccOn = !ccOn; try { localStorage.setItem('vh-cc', ccOn ? '1' : '0'); } catch { } updCaptions(); transport.update(shownT()); }
   function updCaptions() {
     if (!trData || !ccOn) { capBar.hidden = true; return; }
@@ -1083,7 +1110,7 @@ export async function reviewPage(page, id, relArg = '') {
     document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('pointerdown', onPeekOutside, true); document.removeEventListener('pointerdown', onAreaDown, true); applyQueue.destroy();
     if (document.fullscreenElement === rv2) document.exitFullscreen().catch(() => { });
     if (toastEl && toastEl.parentNode !== document.body) document.body.append(toastEl);
-    shuttle.stop({ pause: false }); transport.destroy();
+    pace?.destroy(); shuttle.stop({ pause: false }); transport.destroy();
     ro2.disconnect(); cancelAnimationFrame(clampRaf); topFit.destroy(); dockSplit.destroy(); sideSplit.destroy(); styleMenu?.close(); side.destroy();
     appEl?.classList.remove('app-editor', 'side-peek'); mainEl?.classList.remove('main-editor');
     offTips(); ro.disconnect(); timeline.destroy(); clearInterval(diffTimer); offProxy(); offLive(); offNote(); renderBtn?.destroy(); sceneEd?.destroy(); scanner?.destroy(); mixer?.destroy(); mixer = null; soundEd?.destroy(); soundEd = null; edit2d?.destroy(); liveCover?.destroy(); liveSrc?.destroy();
